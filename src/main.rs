@@ -21,6 +21,7 @@ use core::panic::PanicInfo;
 use device::init_devices;
 use image::init_images;
 use platform::PLATFORM;
+use timer::init_timer;
 
 unsafe extern "C" {
     fn current_el() -> u64;
@@ -38,6 +39,7 @@ pub extern "C" fn main() {
         }
     }
 
+    init_timer();
     init_devices().unwrap();
 
     // We should boot in the highest EL. So if we're not in EL2, then we
