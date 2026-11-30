@@ -7,6 +7,7 @@ fn main() {
         "asm/head.S",
         "asm/mm/barrier.S",
         "asm/sync.S",
+        "asm/timer.S",
         "asm/vector_tables.S",
     ];
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
