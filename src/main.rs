@@ -11,6 +11,7 @@ mod image;
 mod memory;
 mod mm;
 mod platform;
+mod interrupts;
 mod sync;
 mod timer;
 mod vcpu;
