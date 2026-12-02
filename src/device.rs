@@ -3,6 +3,7 @@ use crate::boot::map::{DEVICE_MEM_ATTRIBUTES, map_region};
 use crate::drivers::console::CONSOLE;
 use crate::drivers::gic::Gic;
 use crate::drivers::pl011::Pl011;
+use crate::interrupts::InterruptDesc;
 use crate::mm::pool::Pool;
 use crate::mm::table::Descriptor;
 use crate::mm::table_alloc::base_table_ptr;
@@ -36,6 +37,7 @@ pub enum DeviceKind {
 pub struct DeviceDesc {
     pub kind: DeviceKind,
     pub mmio_regions: Pool<MmioRegion, MAX_MMIO_REGIONS, { bitmap_words!(MAX_MMIO_REGIONS) }>,
+    pub interrupt: Option<InterruptDesc>,
 }
 
 impl DeviceDesc {
@@ -43,6 +45,7 @@ impl DeviceDesc {
         Self {
             kind,
             mmio_regions: Pool::new(),
+            interrupt: None,
         }
     }
 }

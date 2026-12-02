@@ -3,6 +3,7 @@ use crate::bitmap_words;
 use crate::cpu::{Cpu, CpuId};
 use crate::device::{DeviceDesc, DeviceKind, MAX_MMIO_REGIONS, MmioRegion};
 use crate::image::ImageDesc;
+use crate::interrupts::{InterruptDesc, InterruptKind, InterruptTriggerKind};
 use crate::memory::MemoryRegion;
 use crate::mm::pool::{Pool, PoolIndex};
 use crate::platform::{MAX_PLATFORM_DEVICES, Platform};
@@ -503,6 +504,8 @@ impl<'a> Devicetree<'a> {
                     // controller. That means that the DTB `interrupts` property
                     // should follow this format:
                     // https://www.kernel.org/doc/Documentation/devicetree/bindings/interrupt-controller/arm%2Cgic.txt
+                    // NOTE: We assume that a node devices only has a single
+                    // interrupt.
                     if interrupts.len() != 12 {
                         return Err(());
                     }
@@ -511,10 +514,10 @@ impl<'a> Devicetree<'a> {
                     // as well use it even if there's overhead.
                     let mut stream = FdtStream::new(interrupts, 0);
 
-                    // TODO: Store this stuff somewhere.
-                    let _interrupt_type = stream.parse_u32()?;
-                    let _interrupt_number = stream.parse_u32()?;
-                    let _interrupt_flags = stream.parse_u32()?;
+                    let mut device = platform.devices.get_mut(node_index).ok_or(())?;
+                    let interrupt = self.parse_interrupts_prop(&mut stream)?;
+
+                    device.interrupt = Some(interrupt);
                 }
             }
         }
@@ -656,6 +659,35 @@ impl<'a> Devicetree<'a> {
         }
 
         Ok(())
+    }
+
+    // NOTE: This is supposed to be called after we've done a full pass of the
+    // DTB.
+    fn parse_interrupts_prop(&self, stream: &mut FdtStream) -> Result<InterruptDesc, ()> {
+        // TODO: Store this stuff somewhere.
+        let interrupt_type = stream.parse_u32()?;
+        let interrupt_number = stream.parse_u32()?;
+        let interrupt_flags = stream.parse_u32()?;
+
+        let kind = match interrupt_type {
+            0 => InterruptKind::Spi,
+            1 => InterruptKind::Ppi,
+            _ => return Err(()),
+        };
+
+        let trigger_kind = match interrupt_flags {
+            1 => InterruptTriggerKind::LowToHighEdgeTriggered,
+            2 => InterruptTriggerKind::HighToLowEdgeTriggered,
+            4 => InterruptTriggerKind::ActiveHighLevelSensitive,
+            8 => InterruptTriggerKind::ActiveLowLevelSensitive,
+            _ => return Err(()),
+        };
+
+        Ok(InterruptDesc {
+            kind,
+            number: interrupt_number,
+            trigger_kind,
+        })
     }
 
     fn parse_node(

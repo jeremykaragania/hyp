@@ -1,8 +1,8 @@
 #[derive(Clone)]
 pub struct InterruptDesc {
-    kind: InterruptKind,
-    number: u32,
-    trigger_kind: InterruptTriggerKind,
+    pub kind: InterruptKind,
+    pub number: u32,
+    pub trigger_kind: InterruptTriggerKind,
 }
 
 #[derive(Clone)]
