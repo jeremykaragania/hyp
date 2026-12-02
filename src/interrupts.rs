@@ -2,7 +2,7 @@
 pub struct InterruptDesc {
     kind: InterruptKind,
     number: u32,
-    tigger_kind: InterruptTriggerKind,
+    trigger_kind: InterruptTriggerKind,
 }
 
 #[derive(Clone)]
