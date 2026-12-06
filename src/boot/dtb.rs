@@ -25,6 +25,9 @@ const FDT_PROP: u32 = 0x3;
 const FDT_NOP: u32 = 0x4;
 const FDT_END: u32 = 0x9;
 
+// The value that `#interrupts-cells` should be for a GIC node According to the Linux Devicetree
+// docs (see `resolve_platform()`).
+const FDT_GIC_INTERRUPT_CELLS: u32 = 3;
 #[derive(PartialEq, Eq)]
 enum FdtToken<'a> {
     BeginNode(&'a str),
@@ -498,6 +501,10 @@ impl<'a> Devicetree<'a> {
             let gic_node = node_path_map.get(gic_index).unwrap();
             let interrupt_cells = gic_node.interrupt_cells.unwrap();
 
+            if interrupt_cells != FDT_GIC_INTERRUPT_CELLS {
+                return Err(());
+            }
+
             for (node_index, node_path_device) in node_path_map.iter() {
                 if let Some(interrupts) = node_path_device.interrupts {
                     // We currently only support an ARM GIC as an interrupt
@@ -506,7 +513,8 @@ impl<'a> Devicetree<'a> {
                     // https://www.kernel.org/doc/Documentation/devicetree/bindings/interrupt-controller/arm%2Cgic.txt
                     // NOTE: We assume that a node devices only has a single
                     // interrupt.
-                    if interrupts.len() != 12 {
+                    // The below line is gross.
+                    if interrupts.len() != (FDT_GIC_INTERRUPT_CELLS * size_of::<u32>() as u32) as usize {
                         return Err(());
                     }
 
