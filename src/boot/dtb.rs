@@ -460,7 +460,7 @@ impl<'a> Devicetree<'a> {
                 }
                 CompatibleKind::Image => {
                     if let Some(node_image) = node.to_image() {
-                        let image_id = platform.images.insert(node_image).ok_or(())?;
+                        platform.images.insert(node_image).ok_or(())?;
                     }
                 }
             }
@@ -522,7 +522,7 @@ impl<'a> Devicetree<'a> {
                     // as well use it even if there's overhead.
                     let mut stream = FdtStream::new(interrupts, 0);
 
-                    let mut device = platform.devices.get_mut(node_index).ok_or(())?;
+                    let device = platform.devices.get_mut(node_index).ok_or(())?;
                     let interrupt = self.parse_interrupts_prop(&mut stream)?;
 
                     device.interrupt = Some(interrupt);

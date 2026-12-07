@@ -106,10 +106,14 @@ pub unsafe fn map_region(
         pa += consumed as u64;
     }
 
-    dsb();
+    unsafe {
+        dsb();
+    }
 
     if attrs.execution == Execution::Executable {
-        isb();
+        unsafe {
+            isb();
+        }
     }
 
     // NOTE: We don't need to worry about TLB invalidation since we don't

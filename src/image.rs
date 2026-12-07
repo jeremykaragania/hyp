@@ -73,7 +73,7 @@ fn init_image(image: &ImageDesc) -> Result<InitializedImage, &'static str> {
 // `PLATFORM`. Like there's not much else we really need to store about an
 // image, it's just a buffer for a virtual machine to use.
 pub fn init_images() -> Result<(), &'static str> {
-    let mut platform = PLATFORM.lock();
+    let platform = PLATFORM.lock();
     let mut images = IMAGES.lock();
 
     for (_, image) in platform.images.iter() {
