@@ -1,5 +1,9 @@
 use crate::interrupts::InterruptDesc;
 
+struct TimerDesc {
+    interrupts: TimerInterrupts,
+}
+
 // https://www.kernel.org/doc/Documentation/devicetree/bindings/timer/arm%2Carch_timer.txt
 struct TimerInterrupts {
     secure: InterruptDesc,
