@@ -683,7 +683,7 @@ impl<'a> Devicetree<'a> {
             _ => return Err(()),
         };
 
-        let trigger_kind = match interrupt_flags {
+        let trigger_kind = match interrupt_flags & 0b1111 {
             1 => InterruptTriggerKind::LowToHighEdgeTriggered,
             2 => InterruptTriggerKind::HighToLowEdgeTriggered,
             4 => InterruptTriggerKind::ActiveHighLevelSensitive,
