@@ -7,6 +7,7 @@ use crate::interrupts::{InterruptDesc, InterruptKind, InterruptTriggerKind};
 use crate::memory::MemoryRegion;
 use crate::mm::pool::{Pool, PoolIndex};
 use crate::platform::{MAX_PLATFORM_DEVICES, Platform};
+use crate::timer::{TimerDesc, TimerInterrupts};
 use core::ffi::CStr;
 use core::mem::size_of;
 use core::slice::from_raw_parts;
@@ -25,9 +26,10 @@ const FDT_PROP: u32 = 0x3;
 const FDT_NOP: u32 = 0x4;
 const FDT_END: u32 = 0x9;
 
-// The value that `#interrupts-cells` should be for a GIC node According to the Linux Devicetree
-// docs (see `resolve_platform()`).
+// The value that `#interrupts-cells` should be for a GIC node According to the
+// Linux Devicetree docs (see `resolve_platform()`).
 const FDT_GIC_INTERRUPT_CELLS: u32 = 3;
+
 #[derive(PartialEq, Eq)]
 enum FdtToken<'a> {
     BeginNode(&'a str),
@@ -149,7 +151,8 @@ impl<'a> Default for FdtParseContext<'a> {
 // initializing those devices.
 #[derive(Clone)]
 struct NodePathDevice<'a> {
-    device_id: PoolIndex,
+    compatible_kind: CompatibleKind,
+    device_id: Option<PoolIndex>,
     node_path: NodePath<'a>,
     // We have to defer the parsing of the interrupts property so we just store
     // the value for now.
@@ -280,8 +283,10 @@ struct RegEntry {
     length: u64,
 }
 
+#[derive(Clone, PartialEq)]
 enum CompatibleKind {
     Device,
+    Timer,
     Image,
 }
 
@@ -306,6 +311,9 @@ impl<'a> Compatible<'a> {
             match compatible {
                 "multiboot,module" | "multiboot,kernel" => {
                     return Some(CompatibleKind::Image);
+                }
+                "arm,armv8-timer" => {
+                    return Some(CompatibleKind::Timer);
                 }
                 _ => {}
             }
@@ -450,13 +458,25 @@ impl<'a> Devicetree<'a> {
                         // from it for deferred processing. This includes
                         // interrupt-specific properties.
                         let node_path = NodePathDevice {
-                            device_id: device_id,
+                            compatible_kind: kind,
+                            device_id: Some(device_id),
                             node_path: path.clone(),
                             interrupts: node.interrupts,
                             interrupt_cells: node.interrupt_cells,
                         };
                         node_path_map.insert(node_path).ok_or(())?;
                     }
+                }
+                CompatibleKind::Timer => {
+                    // TODO: Write a little helper that does this for us.
+                    let node_path = NodePathDevice {
+                        compatible_kind: kind,
+                        device_id: None,
+                        node_path: path.clone(),
+                        interrupts: node.interrupts,
+                        interrupt_cells: node.interrupt_cells,
+                    };
+                    node_path_map.insert(node_path).ok_or(())?;
                 }
                 CompatibleKind::Image => {
                     if let Some(node_image) = node.to_image() {
@@ -467,6 +487,10 @@ impl<'a> Devicetree<'a> {
         }
 
         Ok(())
+    }
+
+    pub fn interrupts_count(len: usize) -> usize {
+        len / size_of::<u32>() / FDT_GIC_INTERRUPT_CELLS as usize
     }
 
     // TODO: Rewrite a bunch of this function so we don't need to do so many
@@ -485,7 +509,9 @@ impl<'a> Devicetree<'a> {
         if let Some(stdout_path) = stdout_path {
             for (_, node_path_device) in node_path_map.iter() {
                 if node_path_device.node_path.matches(stdout_path) {
-                    platform.console = Some(node_path_device.device_id);
+                    // The console device's node should be of the compatible
+                    // kind should be `Device`.
+                    platform.console = Some(node_path_device.device_id.ok_or(())?);
                 }
             }
         };
@@ -505,27 +531,87 @@ impl<'a> Devicetree<'a> {
                 return Err(());
             }
 
+            // Resolve the nodes that we have in the node path map.
+            // TODO: Refactor this!
             for (node_index, node_path_device) in node_path_map.iter() {
-                if let Some(interrupts) = node_path_device.interrupts {
-                    // We currently only support an ARM GIC as an interrupt
-                    // controller. That means that the DTB `interrupts` property
-                    // should follow this format:
-                    // https://www.kernel.org/doc/Documentation/devicetree/bindings/interrupt-controller/arm%2Cgic.txt
-                    // NOTE: We assume that a node devices only has a single
-                    // interrupt.
-                    // The below line is gross.
-                    if interrupts.len() != (FDT_GIC_INTERRUPT_CELLS * size_of::<u32>() as u32) as usize {
-                        return Err(());
+                match node_path_device.compatible_kind {
+                    CompatibleKind::Device => {
+                        if let Some(interrupts) = node_path_device.interrupts {
+                            // We currently only support an ARM GIC as an
+                            // interrupt controller. That means that the DTB
+                            // `interrupts` property should follow this format:
+                            // https://www.kernel.org/doc/Documentation/devicetree/bindings/interrupt-controller/arm%2Cgic.txt
+                            // NOTE: We assume that a node devices only has a
+                            // single interrupt.
+                            // The below line is gross.
+                            if Devicetree::interrupts_count(interrupts.len()) != 1 {
+                                return Err(());
+                            }
+
+                            // I mean, we already have this parsing machinery we
+                            // might as well use it even if there's overhead.
+                            let mut stream = FdtStream::new(interrupts, 0);
+
+                            let device = platform.devices.get_mut(node_index).ok_or(())?;
+                            let interrupt = self.parse_interrupts_prop(&mut stream)?;
+
+                            device.interrupt = Some(interrupt);
+                        }
                     }
+                    CompatibleKind::Timer => {
+                        if let Some(interrupts) = node_path_device.interrupts {
+                            // TODO: For now we just assume there can be 4 or 5
+                            // interrupts. This is based on what we can get from
+                            // a QEMU virt board. See `fdt_add_timer_nodes()` in
+                            // `hw/arm/virt.c` of QEMU's source code.
+                            if (Devicetree::interrupts_count(interrupts.len()) != 5) {
+                                return Err(());
+                            }
 
-                    // I mean, we already have this parsing machinery we might
-                    // as well use it even if there's overhead.
-                    let mut stream = FdtStream::new(interrupts, 0);
+                            let mut stream = FdtStream::new(interrupts, 0);
 
-                    let device = platform.devices.get_mut(node_index).ok_or(())?;
-                    let interrupt = self.parse_interrupts_prop(&mut stream)?;
+                            let interrupts = match Devicetree::interrupts_count(interrupts.len()) {
+                                4 => {
+                                    return Err(());
+                                    let sec_phys = Some(self.parse_interrupts_prop(&mut stream)?);
+                                    let phys = self.parse_interrupts_prop(&mut stream)?;
+                                    let virt = self.parse_interrupts_prop(&mut stream)?;
+                                    let hyp_phys = Some(self.parse_interrupts_prop(&mut stream)?);
 
-                    device.interrupt = Some(interrupt);
+                                    TimerInterrupts {
+                                        sec_phys,
+                                        phys,
+                                        virt,
+                                        hyp_phys,
+                                        hyp_virt: None,
+                                    }
+                                }
+                                5 => {
+                                    let sec_phys = Some(self.parse_interrupts_prop(&mut stream)?);
+                                    let phys = self.parse_interrupts_prop(&mut stream)?;
+                                    let virt = self.parse_interrupts_prop(&mut stream)?;
+                                    let hyp_phys = Some(self.parse_interrupts_prop(&mut stream)?);
+                                    let hyp_virt = Some(self.parse_interrupts_prop(&mut stream)?);
+
+                                    TimerInterrupts {
+                                        sec_phys,
+                                        phys,
+                                        virt,
+                                        hyp_phys,
+                                        hyp_virt,
+                                    }
+                                }
+                                _ => {
+                                    return Err(());
+                                }
+                            };
+
+                            platform.timer = Some(TimerDesc { interrupts })
+                        } else {
+                            return Err(());
+                        }
+                    }
+                    _ => {}
                 }
             }
         }

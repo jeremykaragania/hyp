@@ -1,16 +1,18 @@
 use crate::interrupts::InterruptDesc;
 
+#[derive(Clone)]
 pub struct TimerDesc {
-    interrupts: TimerInterrupts,
+    pub interrupts: TimerInterrupts,
 }
 
 // https://www.kernel.org/doc/Documentation/devicetree/bindings/timer/arm%2Carch_timer.yaml
-struct TimerInterrupts {
-    sec_phys: Option<InterruptDesc>, // EL1 secure physical timer irq, if EL3 is implemented.
-    phys: InterruptDesc,             // EL1 non-secure physical timer irq.
-    virt: InterruptDesc,             // EL1 virtual timer irq.
-    hyp_phys: Option<InterruptDesc>, // EL2 physical timer irq, if EL2 is implemented.
-    hyp_virt: Option<InterruptDesc>, // EL2 virtual timer irq, if FEAT_VHE is implemented.
+#[derive(Clone)]
+pub struct TimerInterrupts {
+    pub sec_phys: Option<InterruptDesc>, // EL1 secure physical timer irq, if EL3 is implemented.
+    pub phys: InterruptDesc,             // EL1 non-secure physical timer irq.
+    pub virt: InterruptDesc,             // EL1 virtual timer irq.
+    pub hyp_phys: Option<InterruptDesc>, // EL2 physical timer irq, if EL2 is implemented.
+    pub hyp_virt: Option<InterruptDesc>, // EL2 virtual timer irq, if FEAT_VHE is implemented.
 }
 
 unsafe extern "C" {
