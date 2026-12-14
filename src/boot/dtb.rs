@@ -150,7 +150,7 @@ impl<'a> Default for FdtParseContext<'a> {
 // the end when we have more context, we need to come back here and finish
 // initializing those devices.
 #[derive(Clone)]
-struct NodePathDevice<'a> {
+struct UnresolvedNode<'a> {
     compatible_kind: CompatibleKind,
     device_id: Option<PoolIndex>,
     node_path: NodePath<'a>,
@@ -411,8 +411,8 @@ impl<'a> Devicetree<'a> {
         node: &Node<'a>,
         platform: &mut Platform,
         path: &NodePath<'a>,
-        node_path_map: &mut Pool<
-            NodePathDevice<'a>,
+        unresolved_nodes: &mut Pool<
+            UnresolvedNode<'a>,
             MAX_PLATFORM_DEVICES,
             { bitmap_words!(MAX_PLATFORM_DEVICES) },
         >,
@@ -457,26 +457,26 @@ impl<'a> Devicetree<'a> {
                         // device we need to steal all the stuff that we need
                         // from it for deferred processing. This includes
                         // interrupt-specific properties.
-                        let node_path = NodePathDevice {
+                        let unresolved_node = UnresolvedNode {
                             compatible_kind: kind,
                             device_id: Some(device_id),
                             node_path: path.clone(),
                             interrupts: node.interrupts,
                             interrupt_cells: node.interrupt_cells,
                         };
-                        node_path_map.insert(node_path).ok_or(())?;
+                        unresolved_nodes.insert(unresolved_node).ok_or(())?;
                     }
                 }
                 CompatibleKind::Timer => {
                     // TODO: Write a little helper that does this for us.
-                    let node_path = NodePathDevice {
+                    let unresolved_node = UnresolvedNode {
                         compatible_kind: kind,
                         device_id: None,
                         node_path: path.clone(),
                         interrupts: node.interrupts,
                         interrupt_cells: node.interrupt_cells,
                     };
-                    node_path_map.insert(node_path).ok_or(())?;
+                    unresolved_nodes.insert(unresolved_node).ok_or(())?;
                 }
                 CompatibleKind::Image => {
                     if let Some(node_image) = node.to_image() {
@@ -499,32 +499,32 @@ impl<'a> Devicetree<'a> {
         &self,
         platform: &mut Platform,
         stdout_path: &Option<&'a str>,
-        node_path_map: &Pool<
-            NodePathDevice<'a>,
+        unresolved_nodes: &Pool<
+            UnresolvedNode<'a>,
             MAX_PLATFORM_DEVICES,
             { bitmap_words!(MAX_PLATFORM_DEVICES) },
         >,
     ) -> Result<(), ()> {
         // Try to initialize a console device if we have one.
         if let Some(stdout_path) = stdout_path {
-            for (_, node_path_device) in node_path_map.iter() {
-                if node_path_device.node_path.matches(stdout_path) {
+            for (_, unresolved_node) in unresolved_nodes.iter() {
+                if unresolved_node.node_path.matches(stdout_path) {
                     // The console device's node should be of the compatible
                     // kind should be `Device`.
-                    platform.console = Some(node_path_device.device_id.ok_or(())?);
+                    platform.console = Some(unresolved_node.device_id.ok_or(())?);
                 }
             }
         };
 
         // Try to initialize the interrupt controller (GIC) if we have one (we
         // should). NOTE: The `PoolIndex` from the platform devices should
-        // correlate with the `PoolIndex` of the `node_path_map`.
+        // correlate with the `PoolIndex` of the `unresolved_nodes`.
         if let Some((gic_index, _)) = platform
             .devices
             .iter()
             .find(|(_, d)| d.kind == DeviceKind::Gic)
         {
-            let gic_node = node_path_map.get(gic_index).unwrap();
+            let gic_node = unresolved_nodes.get(gic_index).unwrap();
             let interrupt_cells = gic_node.interrupt_cells.unwrap();
 
             if interrupt_cells != FDT_GIC_INTERRUPT_CELLS {
@@ -533,10 +533,10 @@ impl<'a> Devicetree<'a> {
 
             // Resolve the nodes that we have in the node path map.
             // TODO: Refactor this!
-            for (node_index, node_path_device) in node_path_map.iter() {
-                match node_path_device.compatible_kind {
+            for (node_index, unresolved_node) in unresolved_nodes.iter() {
+                match unresolved_node.compatible_kind {
                     CompatibleKind::Device => {
-                        if let Some(interrupts) = node_path_device.interrupts {
+                        if let Some(interrupts) = unresolved_node.interrupts {
                             // We currently only support an ARM GIC as an
                             // interrupt controller. That means that the DTB
                             // `interrupts` property should follow this format:
@@ -559,7 +559,7 @@ impl<'a> Devicetree<'a> {
                         }
                     }
                     CompatibleKind::Timer => {
-                        if let Some(interrupts) = node_path_device.interrupts {
+                        if let Some(interrupts) = unresolved_node.interrupts {
                             // TODO: For now we just assume there can be 4 or 5
                             // interrupts. This is based on what we can get from
                             // a QEMU virt board. See `fdt_add_timer_nodes()` in
@@ -633,8 +633,8 @@ impl<'a> Devicetree<'a> {
         let mut context = FdtParseContext::default();
         let mut path = NodePath::new();
         let mut stdout_path: Option<&'a str> = None;
-        let mut node_path_map: Pool<
-            NodePathDevice,
+        let mut unresolved_nodes: Pool<
+            UnresolvedNode,
             MAX_PLATFORM_DEVICES,
             { bitmap_words!(MAX_PLATFORM_DEVICES) },
         > = Pool::new();
@@ -645,10 +645,10 @@ impl<'a> Devicetree<'a> {
             platform,
             &mut path,
             &mut stdout_path,
-            &mut node_path_map,
+            &mut unresolved_nodes,
         )?;
 
-        self.resolve_platform(platform, &stdout_path, &node_path_map)
+        self.resolve_platform(platform, &stdout_path, &unresolved_nodes)
     }
 
     // NOTE: Eventually we'll use the `_platform` argument.
@@ -791,8 +791,8 @@ impl<'a> Devicetree<'a> {
         platform: &mut Platform,
         path: &mut NodePath<'a>,
         stdout_path: &mut Option<&'a str>,
-        node_path_map: &mut Pool<
-            NodePathDevice<'a>,
+        unresolved_nodes: &mut Pool<
+            UnresolvedNode<'a>,
             MAX_PLATFORM_DEVICES,
             { bitmap_words!(MAX_PLATFORM_DEVICES) },
         >,
@@ -815,7 +815,7 @@ impl<'a> Devicetree<'a> {
                         platform,
                         path,
                         stdout_path,
-                        node_path_map,
+                        unresolved_nodes,
                     )?;
                 }
                 FdtToken::Prop { nameoff, value } => {
@@ -824,7 +824,7 @@ impl<'a> Devicetree<'a> {
                     self.parse_prop(context, stdout_path, name, value)?;
                 }
                 FdtToken::EndNode => {
-                    Self::update_platform(&context.node, platform, path, node_path_map)?;
+                    Self::update_platform(&context.node, platform, path, unresolved_nodes)?;
 
                     path.pop_name();
                     return Ok(());
