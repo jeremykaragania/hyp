@@ -1,4 +1,5 @@
 use crate::interrupts::InterruptDesc;
+use crate::platform::PLATFORM;
 
 #[derive(Clone)]
 pub struct TimerDesc {
@@ -22,10 +23,16 @@ unsafe extern "C" {
     fn write_cntp_cval_el0(val: u64);
 }
 
-pub fn init_timer() {
+pub fn init_timer() -> Result<(), ()> {
+    let platform = PLATFORM.lock();
+    // Fail if we somehow didn't get a timer from the DTB.
+    let timer = platform.timer.as_ref().ok_or(())?;
+
     // ENABLE = 1.
     let reg = 1;
     unsafe {
         write_cntp_ctl_el0(reg);
     };
+
+    Ok(())
 }
