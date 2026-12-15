@@ -564,10 +564,6 @@ impl<'a> Devicetree<'a> {
                             // interrupts. This is based on what we can get from
                             // a QEMU virt board. See `fdt_add_timer_nodes()` in
                             // `hw/arm/virt.c` of QEMU's source code.
-                            if (Devicetree::interrupts_count(interrupts.len()) != 5) {
-                                return Err(());
-                            }
-
                             let mut stream = FdtStream::new(interrupts, 0);
 
                             let interrupts = match Devicetree::interrupts_count(interrupts.len()) {
