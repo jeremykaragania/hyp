@@ -40,7 +40,7 @@ pub extern "C" fn main() {
         }
     }
 
-    init_timer();
+    init_timer().unwrap();
     init_devices().unwrap();
 
     // We should boot in the highest EL. So if we're not in EL2, then we
