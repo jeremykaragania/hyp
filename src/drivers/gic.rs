@@ -1,3 +1,5 @@
+use core::ptr::{read_volatile, write_volatile};
+
 pub struct Gic {
     distributor_regs: *mut GicDistributorRegisters,
     cpu_interface_regs: *mut GicCpuInterfaceRegisters,
@@ -27,6 +29,17 @@ impl Gic {
             } else {
                 None
             },
+        }
+    }
+
+    pub fn init(&self) {
+        let mut reg: u32;
+
+        // Enable group 0 and 1 interrupt forwarding.
+        unsafe {
+            reg = read_volatile(&mut (*self.distributor_regs).ctlr);
+            reg |= 3;
+            write_volatile(&mut (*self.distributor_regs).ctlr, reg);
         }
     }
 }
