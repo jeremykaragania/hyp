@@ -1,4 +1,5 @@
 unsafe extern "C" {
+    pub fn enable_interrupt_routing();
     pub fn enable_interrupts();
     pub fn disable_interrupts();
 }
