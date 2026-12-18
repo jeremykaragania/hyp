@@ -4,7 +4,7 @@ use crate::drivers::console::CONSOLE;
 use crate::drivers::gic::Gic;
 use crate::drivers::pl011::Pl011;
 use crate::interrupts::InterruptDesc;
-use crate::mm::pool::Pool;
+use crate::mm::pool::{Pool, PoolIndex};
 use crate::mm::table::Descriptor;
 use crate::mm::table_alloc::base_table_ptr;
 use crate::platform::MAX_PLATFORM_DEVICES;
@@ -92,8 +92,64 @@ fn init_device(desc: &DeviceDesc) -> Result<InitializedDevice, ()> {
             return Ok(InitializedDevice::Pl011(pl011));
         }
         DeviceKind::Gic => {
-            // TODO: Initialize properly.
-            let gic = Gic::new(0, 0, None, None);
+            // HACK: We are kind of using the `Pool` wrong here since we are
+            // making our own `PoolIndex`s. That just shows that we shouldn't be
+            // using `Pool` for MMIO regions since order is important.
+            let mmio_regions = &desc.mmio_regions;
+
+            let distributor = mmio_regions.get(PoolIndex(0)).ok_or(())?;
+            let cpu_interface = mmio_regions.get(PoolIndex(1)).ok_or(())?;
+
+            // These two MMIO regions are optional so we gotta do a little bit
+            // more stuff.
+            let virtual_interface_control = mmio_regions.get(PoolIndex(2));
+            let virtual_cpu_interface = mmio_regions.get(PoolIndex(3));
+
+            let mut virtual_interface_control_base = None;
+            let mut virtual_interface_control_size = 0;
+
+            if let Some(region) = virtual_interface_control {
+                virtual_interface_control_base = Some(region.begin);
+                virtual_interface_control_size = region.size;
+            }
+
+            let mut virtual_cpu_interface_base = None;
+            let mut virtual_cpu_interface_size = 0;
+
+            if let Some(region) = virtual_cpu_interface {
+                virtual_cpu_interface_base = Some(region.begin);
+                virtual_cpu_interface_size = region.size;
+            }
+
+            let begin = distributor.begin;
+            // NOTE: This assumes that everything's adjacent.
+            let end = begin
+                + distributor.size as u64
+                + cpu_interface.size as u64
+                + virtual_interface_control_size as u64
+                + virtual_cpu_interface_size as u64;
+
+            let table = base_table_ptr();
+
+            unsafe {
+                map_region(
+                    table as *mut Descriptor,
+                    begin,
+                    end,
+                    begin,
+                    &DEVICE_MEM_ATTRIBUTES,
+                );
+            }
+
+            let gic = Gic::new(
+                distributor.begin,
+                cpu_interface.begin,
+                virtual_interface_control_base,
+                virtual_cpu_interface_base,
+            );
+
+            gic.init();
+
             return Ok(InitializedDevice::Gic(gic));
         }
     }
