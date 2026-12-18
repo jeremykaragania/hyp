@@ -1,4 +1,7 @@
+use core::cmp::min;
 use core::ptr::{read_volatile, write_volatile};
+
+const GIC_MAX_INTERRUPTS: usize = 1020;
 
 pub struct Gic {
     distributor_regs: *mut GicDistributorRegisters,
@@ -7,6 +10,9 @@ pub struct Gic {
     // the Virtualization Extensions.
     virtual_interface_control_regs: Option<*mut GicVirtualInterfaceControlRegisters>,
     virtual_cpu_interface_regs: Option<*mut GicVirtualCpuInterfaceRegisters>,
+
+    priority_fields: u8,
+    interrupt_lines: usize,
 }
 
 impl Gic {
@@ -29,10 +35,13 @@ impl Gic {
             } else {
                 None
             },
+            priority_fields: 0,
+            interrupt_lines: 0,
         }
     }
 
-    pub fn init(&self) {
+    // NOTE: This should only be called once by the primary core.
+    pub fn init(&mut self) {
         let mut reg: u32;
 
         // Enable group 0 and 1 interrupt forwarding.
@@ -40,6 +49,77 @@ impl Gic {
             reg = read_volatile(&mut (*self.distributor_regs).ctlr);
             reg |= 3;
             write_volatile(&mut (*self.distributor_regs).ctlr, reg);
+        }
+
+        unsafe {
+            let reg_old = read_volatile(&mut (*self.distributor_regs).ipriorityr[0]);
+            write_volatile(&mut (*self.distributor_regs).ipriorityr[0], 0xff);
+            reg = read_volatile(&mut (*self.distributor_regs).ipriorityr[0]);
+            write_volatile(&mut (*self.distributor_regs).ipriorityr[0], reg_old);
+
+            self.priority_fields = reg as u8;
+        }
+
+        unsafe {
+            reg = read_volatile(&mut (*self.distributor_regs).typer);
+            self.interrupt_lines = min(32 * (reg & 0b11111 + 1) as usize, 1020);
+        }
+
+        for i in 0..self.interrupt_lines {
+            self.enable_interrupt(i);
+        }
+    }
+
+    // NOTE: This should get called once per-core.
+    pub fn init_cpu_interface(&self) {
+        let mut reg: u32;
+
+        // Enable group 0 and 1 interrupt signalling.
+        unsafe {
+            reg = read_volatile(&mut (*self.cpu_interface_regs).ctlr);
+            reg |= 1;
+            write_volatile(&mut (*self.cpu_interface_regs).ctlr, reg);
+        }
+
+        // Basically remove the interrupt priority filter by setting it to the
+        // lowest priority.
+        unsafe {
+            write_volatile(
+                &mut (*self.cpu_interface_regs).pmr,
+                self.priority_fields as u32,
+            );
+        }
+    }
+
+    pub fn priority_fields(&self) -> u8 {
+        return self.priority_fields;
+    }
+
+    pub fn interrupt_lines(&self) -> usize {
+        return self.interrupt_lines;
+    }
+
+    pub fn enable_interrupt(&self, number: usize) {
+        let index = number / self.interrupt_lines;
+        let bit = number % 32;
+        let mut reg: u32;
+
+        unsafe {
+            reg = read_volatile(&mut (*self.distributor_regs).isenabler[index]);
+            reg |= 1 << bit;
+            write_volatile(&mut (*self.distributor_regs).isenabler[index], reg);
+        }
+    }
+
+    pub fn disable_interrupt(&self, number: usize) {
+        let index = number / self.interrupt_lines;
+        let bit = number % 32;
+        let mut reg: u32;
+
+        unsafe {
+            reg = read_volatile(&mut (*self.distributor_regs).isenabler[index]);
+            reg &= !(1 << bit);
+            write_volatile(&mut (*self.distributor_regs).isenabler[index], reg);
         }
     }
 }

@@ -141,7 +141,7 @@ fn init_device(desc: &DeviceDesc) -> Result<InitializedDevice, ()> {
                 );
             }
 
-            let gic = Gic::new(
+            let mut gic = Gic::new(
                 distributor.begin,
                 cpu_interface.begin,
                 virtual_interface_control_base,
