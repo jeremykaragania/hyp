@@ -17,10 +17,11 @@ pub struct TimerInterrupts {
 }
 
 unsafe extern "C" {
-    fn read_cntpct_el0() -> u64;
-    fn read_cntp_ctl_el0() -> u64;
-    fn write_cntp_ctl_el0(val: u64);
-    fn write_cntp_cval_el0(val: u64);
+    // TODO: revert before commit!
+    pub fn read_cntpct_el0() -> u64;
+    pub fn read_cnthp_ctl_el2() -> u64;
+    pub fn write_cnthp_ctl_el2(val: u64);
+    pub fn write_cnthp_cval_el2(val: u64);
 }
 
 pub fn init_timer() -> Result<(), ()> {
@@ -29,9 +30,10 @@ pub fn init_timer() -> Result<(), ()> {
     let timer = platform.timer.as_ref().ok_or(())?;
 
     // ENABLE = 1.
+    // IMASK = 0.
     let reg = 1;
     unsafe {
-        write_cntp_ctl_el0(reg);
+        write_cnthp_ctl_el2(reg);
     };
 
     Ok(())

@@ -5,17 +5,17 @@ read_cntpct_el0:
   mrs x0, cntpct_el0
   ret
 
-.global read_cntp_ctl_el0
-read_cntp_ctl_el0:
-  mrs x0, cntp_ctl_el0
+.global read_cnthp_ctl_el2
+read_cnthp_ctl_el2:
+  mrs x0, cnthp_ctl_el2
   ret
 
-.global write_cntp_ctl_el0
-write_cntp_ctl_el0:
-  msr cntp_ctl_el0, x0
+.global write_cnthp_ctl_el2
+write_cnthp_ctl_el2:
+  msr cnthp_ctl_el2, x0
   ret
 
-.global write_cntp_cval_el0
-write_cntp_cval_el0:
-  msr cntp_cval_el0, x0
+.global write_cnthp_cval_el2
+write_cnthp_cval_el2:
+  msr cnthp_cval_el2, x0
   ret
