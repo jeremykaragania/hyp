@@ -5,6 +5,7 @@ use std::process::Command;
 fn main() {
     const ASM: &[&str] = &[
         "asm/head.S",
+        "asm/interrupts.S",
         "asm/mm/barrier.S",
         "asm/sync.S",
         "asm/timer.S",

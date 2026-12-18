@@ -1,3 +1,8 @@
+unsafe extern "C" {
+    pub fn enable_interrupts();
+    pub fn disable_interrupts();
+}
+
 #[derive(Clone)]
 pub struct InterruptDesc {
     pub kind: InterruptKind,
