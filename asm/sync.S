@@ -11,3 +11,8 @@ spin:
   cbnz w3, spin
 
   ret
+
+.global spinlock_unlock
+spinlock_unlock:
+  stlr wzr, [x0]
+  ret

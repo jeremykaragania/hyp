@@ -3,6 +3,7 @@ use core::ops::{Deref, DerefMut};
 
 unsafe extern "C" {
     fn spinlock_lock(locked: *mut u32);
+    fn spinlock_unlock(locked: *mut u32);
 }
 
 #[repr(C)]
@@ -29,10 +30,7 @@ impl<T> Spinlock<T> {
     }
 
     fn unlock(&self) {
-        let locked = self.locked.get();
-        unsafe {
-            *locked = 0;
-        }
+        unsafe { spinlock_unlock(self.locked.get()) }
     }
 }
 
