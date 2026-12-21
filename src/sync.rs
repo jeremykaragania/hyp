@@ -1,5 +1,7 @@
 use core::cell::UnsafeCell;
+use core::mem::MaybeUninit;
 use core::ops::{Deref, DerefMut};
+use core::sync::atomic::{AtomicU8, Ordering};
 
 unsafe extern "C" {
     fn spinlock_lock(locked: *mut u32);
@@ -55,5 +57,90 @@ impl<T> DerefMut for SpinlockGuard<'_, T> {
 impl<T> Drop for SpinlockGuard<'_, T> {
     fn drop(&mut self) {
         self.lock.unlock();
+    }
+}
+
+#[repr(u8)]
+enum OnceLockState {
+    Uninit,
+    Init,
+    Ready,
+}
+
+pub struct OnceLock<T> {
+    data: UnsafeCell<MaybeUninit<T>>,
+    state: AtomicU8,
+}
+
+unsafe impl<T: Send> Sync for OnceLock<T> {}
+unsafe impl<T: Send> Send for OnceLock<T> {}
+
+impl<T> OnceLock<T> {
+    pub const fn new() -> Self {
+        Self {
+            data: UnsafeCell::new(MaybeUninit::uninit()),
+            state: AtomicU8::new(OnceLockState::Uninit as u8),
+        }
+    }
+
+    pub fn get(&self) -> Option<&T> {
+        if self.state.load(Ordering::Acquire) == OnceLockState::Ready as u8 {
+            Some(unsafe { (*self.data.get()).assume_init_ref() })
+        } else {
+            None
+        }
+    }
+
+    pub fn set(&self, value: T) -> Result<(), ()> {
+        if self
+            .state
+            .compare_exchange(
+                OnceLockState::Uninit as u8,
+                OnceLockState::Init as u8,
+                Ordering::Acquire,
+                Ordering::Acquire,
+            )
+            .is_err()
+        {
+            return Err(());
+        }
+        unsafe {
+            (*self.data.get()).write(value);
+        }
+        self.state
+            .store(OnceLockState::Ready as u8, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn get_or_init<F>(&self, f: F) -> &T
+    where
+        F: FnOnce() -> T,
+    {
+        if let Some(value) = self.get() {
+            return value;
+        }
+
+        match self.state.compare_exchange(
+            OnceLockState::Uninit as u8,
+            OnceLockState::Init as u8,
+            Ordering::Acquire,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => {
+                let value = f();
+                unsafe {
+                    (*self.data.get()).write(value);
+                }
+                self.state
+                    .store(OnceLockState::Ready as u8, Ordering::Release);
+                unsafe { (*self.data.get()).assume_init_ref() }
+            }
+            Err(_) => {
+                while self.state.load(Ordering::Acquire) != OnceLockState::Ready as u8 {
+                    core::hint::spin_loop();
+                }
+                unsafe { (*self.data.get()).assume_init_ref() }
+            }
+        }
     }
 }
