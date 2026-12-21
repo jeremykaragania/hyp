@@ -25,7 +25,7 @@ unsafe extern "C" {
 }
 
 pub fn init_timer() -> Result<(), ()> {
-    let platform = PLATFORM.lock();
+    let platform = PLATFORM.get().unwrap();
     // Fail if we somehow didn't get a timer from the DTB.
     let timer = platform.timer.as_ref().ok_or(())?;
 

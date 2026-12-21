@@ -32,8 +32,7 @@ unsafe extern "C" {
 pub extern "C" fn main() {
     match parse_fdt() {
         Ok(p) => {
-            let mut platform = PLATFORM.lock();
-            *platform = p;
+            PLATFORM.set(p).unwrap();
         }
         Err(()) => {
             panic!(); // TODO: Maybe store an error code in a register or something.

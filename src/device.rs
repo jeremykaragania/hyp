@@ -56,7 +56,7 @@ pub enum InitializedDevice {
 }
 
 pub fn init_devices() -> Result<(), ()> {
-    let platform = PLATFORM.lock();
+    let platform = PLATFORM.get().unwrap();
     let mut devices = DEVICES.lock();
 
     for (_, desc) in platform.devices.iter() {

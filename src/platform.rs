@@ -4,11 +4,11 @@ use crate::device::{DeviceDesc, MAX_MMIO_REGIONS};
 use crate::image::{ImageDesc, MAX_IMAGES};
 use crate::memory::MemoryRegion;
 use crate::mm::pool::{Pool, PoolIndex};
-use crate::sync::Spinlock;
+use crate::sync::OnceLock;
 use crate::timer::TimerDesc;
 
 // TODO: This should be a `OnceLock` but we don't have that in the `core` crate.
-pub static PLATFORM: Spinlock<Platform> = Spinlock::new(Platform::new());
+pub static PLATFORM: OnceLock<Platform> = OnceLock::new();
 
 pub const MAX_PLATFORM_DEVICES: usize = 64;
 
