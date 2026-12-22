@@ -9,16 +9,16 @@ use crate::mm::table::Descriptor;
 use crate::mm::table_alloc::base_table_ptr;
 use crate::platform::MAX_PLATFORM_DEVICES;
 use crate::platform::PLATFORM;
-use crate::sync::Spinlock;
+use crate::sync::{OnceLock, Spinlock};
 
 pub const MAX_MMIO_REGIONS: usize = 8;
 
 // 1:1 mapping with the platform device descriptor pool.
 // TODO: Make it more enforcable. Don't just depend on the allocation order of
 // `Pool`.
-pub static DEVICES: Spinlock<
+pub static DEVICES: OnceLock<
     Pool<InitializedDevice, MAX_PLATFORM_DEVICES, { bitmap_words!(MAX_PLATFORM_DEVICES) }>,
-> = Spinlock::new(Pool::new());
+> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct MmioRegion {
@@ -51,13 +51,18 @@ impl DeviceDesc {
 }
 
 pub enum InitializedDevice {
-    Pl011(Pl011),
-    Gic(Gic),
+    Pl011(Spinlock<Pl011>),
+    Gic(Spinlock<Gic>),
 }
 
 pub fn init_devices() -> Result<(), ()> {
     let platform = PLATFORM.get().unwrap();
-    let mut devices = DEVICES.lock();
+    //let mut devices = DEVICES.lock();
+    let mut devices: Pool<
+        InitializedDevice,
+        MAX_PLATFORM_DEVICES,
+        { bitmap_words!(MAX_PLATFORM_DEVICES) },
+    > = Pool::new();
 
     for (_, desc) in platform.devices.iter() {
         devices.insert(init_device(desc)?).ok_or(())?;
@@ -66,7 +71,7 @@ pub fn init_devices() -> Result<(), ()> {
     let mut console = CONSOLE.lock();
     console.device = platform.console;
 
-    Ok(())
+    DEVICES.set(devices)
 }
 
 fn init_device(desc: &DeviceDesc) -> Result<InitializedDevice, ()> {
@@ -89,7 +94,7 @@ fn init_device(desc: &DeviceDesc) -> Result<InitializedDevice, ()> {
 
             let pl011 = Pl011::new(begin);
 
-            return Ok(InitializedDevice::Pl011(pl011));
+            return Ok(InitializedDevice::Pl011(Spinlock::new(pl011)));
         }
         DeviceKind::Gic => {
             // HACK: We are kind of using the `Pool` wrong here since we are
@@ -150,7 +155,7 @@ fn init_device(desc: &DeviceDesc) -> Result<InitializedDevice, ()> {
 
             gic.init();
 
-            return Ok(InitializedDevice::Gic(gic));
+            return Ok(InitializedDevice::Gic(Spinlock::new(gic)));
         }
     }
 }

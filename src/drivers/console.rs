@@ -18,11 +18,13 @@ impl Console {
 impl fmt::Write for Console {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         let device_id = self.device.ok_or(fmt::Error)?;
-        let mut devices = DEVICES.lock();
-        let device = devices.get_mut(device_id).ok_or(fmt::Error)?;
+        let devices = DEVICES.get().unwrap();
+        let device = devices.get(device_id).ok_or(fmt::Error)?;
 
         match device {
-            InitializedDevice::Pl011(pl011) => fmt::Write::write_str(pl011, s),
+            InitializedDevice::Pl011(pl011_lock) => {
+                fmt::Write::write_str(&mut *pl011_lock.lock(), s)
+            }
             _ => unreachable!(),
         }
     }

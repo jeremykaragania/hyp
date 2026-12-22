@@ -1,7 +1,8 @@
 use crate::mm::bitmap::Bitmap;
 use core::mem::MaybeUninit;
 
-// HACK: We should make the field private once we stop using `Pool` to store `MmioRegion`.
+// HACK: We should make the field private once we stop using `Pool` to store
+// `MmioRegion`.
 #[derive(Copy, Clone)]
 pub struct PoolIndex(pub usize);
 
