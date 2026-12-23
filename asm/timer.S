@@ -15,7 +15,7 @@ write_cnthp_ctl_el2:
   msr cnthp_ctl_el2, x0
   ret
 
-.global write_cnthp_cval_el2
-write_cnthp_cval_el2:
-  msr cnthp_cval_el2, x0
+.global write_cnthp_tval_el2
+write_cnthp_tval_el2:
+  msr cnthp_tval_el2, x0
   ret

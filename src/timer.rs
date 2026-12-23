@@ -21,7 +21,7 @@ unsafe extern "C" {
     pub fn read_cntpct_el0() -> u64;
     pub fn read_cnthp_ctl_el2() -> u64;
     pub fn write_cnthp_ctl_el2(val: u64);
-    pub fn write_cnthp_cval_el2(val: u64);
+    pub fn write_cnthp_tval_el2(val: u64);
 }
 
 pub fn init_timer() -> Result<(), ()> {
