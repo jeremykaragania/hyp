@@ -1,6 +1,9 @@
 use crate::interrupts::InterruptDesc;
 use crate::platform::PLATFORM;
 
+// TODO: Derive from timer frequency.
+const TIMER_VALUE: u64 = 20000000;
+
 #[derive(Clone)]
 pub struct TimerDesc {
     pub interrupts: TimerInterrupts,
@@ -17,7 +20,7 @@ pub struct TimerInterrupts {
 }
 
 unsafe extern "C" {
-    // TODO: revert before commit!
+    // TODO: Make private.
     pub fn read_cntpct_el0() -> u64;
     pub fn read_cnthp_ctl_el2() -> u64;
     pub fn write_cnthp_ctl_el2(val: u64);
@@ -29,6 +32,8 @@ pub fn init_timer() -> Result<(), ()> {
     // Fail if we somehow didn't get a timer from the DTB.
     let timer = platform.timer.as_ref().ok_or(())?;
 
+    reset_timer();
+
     // ENABLE = 1.
     // IMASK = 0.
     let reg = 1;
@@ -37,4 +42,10 @@ pub fn init_timer() -> Result<(), ()> {
     };
 
     Ok(())
+}
+
+pub fn reset_timer() {
+    unsafe {
+        write_cnthp_tval_el2(TIMER_VALUE);
+    }
 }
