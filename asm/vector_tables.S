@@ -23,19 +23,19 @@ b .
 
 // Current EL with SPx.
 .balign 0x80
-sync_curr_spx_el1:
+sync_curr_sp1_el1:
 b .
 
 .balign 0x80
-irq_curr_spx_el1:
+irq_curr_sp1_el1:
 b .
 
 .balign 0x80
-fiq_curr_spx_el1:
+fiq_curr_sp1_el1:
 b .
 
 .balign 0x80
-serror_curr_spx_el1:
+serror_curr_sp1_el1:
 b .
 
 // Lower EL using AArch64.
@@ -94,19 +94,19 @@ b .
 
 // Current EL with SPx.
 .balign 0x80
-sync_curr_spx_el2:
+sync_curr_sp2_el2:
 b .
 
 .balign 0x80
-irq_curr_spx_el2:
+irq_curr_sp2_el2:
 b .
 
 .balign 0x80
-fiq_curr_spx_el2:
+fiq_curr_sp2_el2:
 b .
 
 .balign 0x80
-serror_curr_spx_el2:
+serror_curr_sp2_el2:
 b .
 
 // Lower EL using AArch64.
@@ -165,19 +165,19 @@ b .
 
 // Current EL with SPx.
 .balign 0x80
-sync_curr_spx_el3:
+sync_curr_sp3_el3:
 b .
 
 .balign 0x80
-irq_curr_spx_el3:
+irq_curr_sp3_el3:
 b .
 
 .balign 0x80
-fiq_curr_spx_el3:
+fiq_curr_sp3_el3:
 b .
 
 .balign 0x80
-serror_curr_spx_el3:
+serror_curr_sp3_el3:
 b .
 
 // Lower EL using AArch64.
