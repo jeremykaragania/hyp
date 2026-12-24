@@ -1,8 +1,9 @@
 use crate::interrupts::InterruptDesc;
 use crate::platform::PLATFORM;
 
-// TODO: Derive from timer frequency.
-const TIMER_VALUE: u64 = 20000000;
+// NOTE: Hardcoded to every 1ms (timer frequency for virt QEMU board is
+// 62500000). TODO: Derive from timer frequency.
+const TIMER_VALUE: u64 = 62500;
 
 #[derive(Clone)]
 pub struct TimerDesc {
