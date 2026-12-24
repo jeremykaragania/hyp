@@ -1,3 +1,5 @@
+use crate::device::{DEVICES, InitializedDevice};
+use crate::sync::Spinlock;
 use core::cmp::min;
 use core::ptr::{read_volatile, write_volatile};
 
@@ -122,6 +124,20 @@ impl Gic {
             write_volatile(&mut (*self.distributor_regs).isenabler[index], reg);
         }
     }
+
+    pub fn read_iar(&self) -> u32 {
+        unsafe { read_volatile(&mut (*self.cpu_interface_regs).iar) }
+    }
+
+    pub fn write_eoir(&self, val: u32) {
+        unsafe {
+            write_volatile(&mut (*self.cpu_interface_regs).eoir, val);
+        }
+    }
+
+    pub fn interrupt_id_from_iar(iar: u32) -> u32 {
+        iar & 0b1111111111
+    }
 }
 
 unsafe impl Send for Gic {}
@@ -220,4 +236,17 @@ pub struct GicVirtualCpuInterfaceRegisters {
     _reserved_3: [u32; 960],  // Reserved.
     dir: u32,                 // VM Deactivate Interrupt Register.
     _reserved_4: [u32; 1024], // Reserved.
+}
+
+// TODO: Should we keep this?
+pub fn get_gic() -> &'static Spinlock<Gic> {
+    DEVICES
+        .get()
+        .unwrap()
+        .iter()
+        .find_map(|(_, d)| match d {
+            InitializedDevice::Gic(lock) => Some(lock),
+            _ => None,
+        })
+        .unwrap()
 }
