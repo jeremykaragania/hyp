@@ -70,9 +70,11 @@ impl Gic {
         for i in 0..self.interrupt_lines {
             self.enable_interrupt(i);
         }
+
+        self.init_cpu_interface();
     }
 
-    // NOTE: This should get called once per-core.
+    // NOTE: This should get called once per secondary core.
     pub fn init_cpu_interface(&self) {
         let mut reg: u32;
 
