@@ -29,6 +29,13 @@ pub enum InterruptTriggerKind {
     ActiveLowLevelSensitive,
 }
 
+pub fn init_interrupts() {
+    unsafe {
+        enable_interrupt_routing();
+        enable_interrupts();
+    }
+}
+
 #[unsafe(no_mangle)]
 pub fn handle_interrupt() {
     let gic = DEVICES
