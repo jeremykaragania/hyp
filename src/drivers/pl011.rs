@@ -1,3 +1,5 @@
+use crate::device::{DEVICES, InitializedDevice};
+use crate::sync::Spinlock;
 use core::fmt;
 use core::ptr::{read_volatile, write_volatile};
 
@@ -107,4 +109,16 @@ impl fmt::Write for Pl011 {
         }
         Ok(())
     }
+}
+
+pub fn get_pl011() -> &'static Spinlock<Pl011> {
+    DEVICES
+        .get()
+        .unwrap()
+        .iter()
+        .find_map(|(_, d)| match d {
+            InitializedDevice::Pl011(lock) => Some(lock),
+            _ => None,
+        })
+        .unwrap()
 }
